@@ -207,6 +207,7 @@ function render(){if(bloqueado)return;document.querySelectorAll('.modal-bg').for
   if(h[0]==='respaldo')return vResp();
   if(h[0]==='cuad')return vCuad();
   if(h[0]==='supdias')return vSupDias(h[1]);
+  if(h[0]==='cuadeq')return vCuadEq();
   if(h[0]==='as')return vAsiento(h[1],h[2],h[3]);
   if(h[0]==='parte')return vParte(h[1]);
   if(h[0]==='agentes')return vAgentes();
@@ -490,7 +491,15 @@ function corto(k){const o=OBRAS.find(x=>x.k===k)||{n:k};const d=((DB[k]||{}).n||
   const num=w.find(x=>/^\d/.test(x));return{lar,col:pre+' '+(num||w.map(x=>x.charAt(0).toUpperCase()+'.').join(''))};}
 const ambas=()=>OBRAS.length>1?'ambas II.EE.':corto(OBRAS[0].k).col;
 const colsTxt=()=>OBRAS.map(o=>corto(o.k).col).join(' | ');
-function CU(){if(!S.cuad)S.cuad={inicio:0,as:[]};if(!S.cuad.mats)S.cuad.mats=[];return S.cuad;}
+function CU(){if(!S.cuad)S.cuad={inicio:0,as:[]};if(!S.cuad.mats)S.cuad.mats=[];if(!S.cuad.migV395)migrarCuad(S.cuad);return S.cuad;}
+// v3.9.5: los asientos ya no guardan texto. Lo que el usuario escribió a mano en asientos anteriores pasa a su registro por fecha (no se pierde).
+const CAMPOS_TEXTO_DIARIO=['act','actEd','eq','gg','mo','alm','oc','obs','txt','pasado','snap'];
+function migrarCuad(c){try{c.ocDia=c.ocDia||{};c.obsDia=c.obsDia||{};
+  (c.as||[]).forEach(a=>{if(a.tipo!=='diario')return;
+    const oc=typeof a.oc==='string'?a.oc.trim():'';if(oc&&oc!==OC_DEF&&!c.ocDia[a.f])c.ocDia[a.f]=oc;
+    if(a.actEd!==undefined&&a.actEd.trim()){let g='';try{g=actProse(a.f).trim();}catch(e){}if(a.actEd.trim()!==g){const prev=c.obsDia[a.f]?c.obsDia[a.f]+' ':'';c.obsDia[a.f]=prev+a.actEd.trim();}}
+    CAMPOS_TEXTO_DIARIO.forEach(k=>delete a[k]);});
+  c.migV395=true;}catch(e){}}
 function asOrden(){return CU().as.slice().sort((a,b)=>a.n-b.n);}
 function esLab(d){const g=new Date(d+'T12:00:00').getDay();return g>0&&g<6&&!esFeriado(d);}
 function phCasilla(f,autor){return {ph:1,id:'ph-'+autor+f,f,autor,tipo:autor==='S'?'supervision':'diario',obra:'AM',txt:'',pers:{},clima:'',ref:'',h:'',pasado:false,mo:{},gg:{},alm:{sal:[],ing:[]},eq:{},oc:{},t:0,n:0};}
@@ -539,7 +548,7 @@ const nv=v=>v?String(+(+v).toFixed(2)):'–';
 function almMovDia(f){var sal={},ing={};(AL().mov||[]).filter(function(m){return m.f===f;}).forEach(function(m){var t=m.tipo==='SAL'?sal:ing;var k=(m.ins||'')+'|'+(m.u||'');if(!t[k])t[k]={m:m.ins,u:m.u,q:{}};t[k].q[m.obra]=(t[k].q[m.obra]||0)+m.cant;});return {sal:Object.keys(sal).map(function(k){return sal[k];}),ing:Object.keys(ing).map(function(k){return ing[k];})};}
 function almResumenAsiento(f){var d=almMovDia(f);var fa=function(x){return '<div class="kv"><span>'+esc(x.m)+(x.u?' ('+esc(x.u)+')':'')+'</span><b>'+OBRAS.map(function(o){return nv(x.q[o.k]);}).join(' | ')+'</b></div>';};var h='';if(!d.sal.length&&!d.ing.length){h='<div class="prev" style="text-align:left">Sin movimiento de almacén este día. Regístrelo en 📦 Almacén.</div>';}else{if(d.sal.length){h+='<div class="subh">a) Salida a obra</div>'+d.sal.map(fa).join('');}if(d.ing.length){h+='<div class="subh">b) Ingreso</div>'+d.ing.map(fa).join('');}}return h;}
 const OC_DEF='Los trabajos se desarrollan con normalidad.';
-function ocTxt(a){const o=a&&a.oc;const t=typeof o==='string'?o:(o&&typeof o==='object'?Object.values(o).filter(Boolean).join(' '):'');return t.trim()||OC_DEF;}
+function ocTxt(a){const t=((CU().ocDia||{})[a.f])||'';return t.trim()||OC_DEF;}
 function ggTexto(g){g=g||{};const n=[];if(g.sup)n.push('Supervisor de Proyectos');if(g.res)n.push('Residente');if(g.mae)n.push('Maestro de obra');if(!n.length)return 'Sin personal GG en obra.';return n.length>1?n.slice(0,-1).join(', ')+' y '+n[n.length-1]+'.':n[0]+'.';}
 function ggForm(g){g=g||{};return '<div class="card2" style="padding:8px">'+[['res','Residente'],['sup','Supervisor de Proyectos'],['mae','Maestro de obra']].map(([k,tx])=>'<label style="display:block;padding:4px 0"><input type="checkbox" id="gg_'+k+'"'+(g[k]?' checked':'')+'> '+tx+'</label>').join('')+'</div>';}
 function ocForm(a){const t=ocTxt(a);return '<div id="ocView" class="prev" style="text-align:left;margin:0 0 6px">'+esc(t)+'</div><div class="btns" style="margin:0 0 6px"><button type="button" class="btn sec full" onclick="ocEditar()">✏️ Editar ocurrencias</button></div><textarea id="ocTxt" class="txa" style="display:none;min-height:70px">'+esc(t)+'</textarea>';}
@@ -551,7 +560,13 @@ function avDia(f){const L=[];OBRAS.forEach(o=>{const m=new Map();S.regs.filter(r
   [...m.keys()].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true})).forEach(i=>{const p=P[o.k+'|'+i];L.push({o:o.k,i,d:p.d,u:p.u,m:m.get(i)/100,done:(S.regs.filter(r=>r.o===o.k&&r.i===i&&r.f<=f).reduce((z,r)=>z+r.qc,0))>=p.mc});});});return L;}
 function actProse(f){const av=avDia(f);if(!av.length)return 'Sin avance de partidas registrado en la fecha.';
   return OBRAS.map(o=>{const it=av.filter(x=>x.o===o.k);if(!it.length)return null;return 'En la '+corto(o.k).lar+' se avanzó con '+it.map(x=>abrev(x.d)+(x.done?' (concluida)':'')).join('; ')+'.';}).filter(Boolean).join(' ');}
-function datosDiario(a){const f=a.f;return {f,act:a.actEd!==undefined?a.actEd:actProse(f),gg:a.gg||{},mo:manoDia(f),av:avDia(f),alm:almMovDia(f),eq:a.eq||{},oc:ocTxt(a)};}
+function obsTxt(f){return (((CU().obsDia||{})[f])||'').trim();}
+function datosDiario(a){const f=a.f;return {f,act:actProse(f),gg:ggDia(),mo:manoDia(f),av:avDia(f),alm:almMovDia(f),eq:eqDia(),oc:[ocTxt(a),obsTxt(f)].filter(Boolean).join(' ')};}
+// v3.9.5: personal GG sale de Agentes; equipo sale de Ajustes por I.E.
+function ggDia(){const ag=CA();return {res:ag.some(x=>x.rol==='RESIDENTE'&&(x.nom||'').trim()),sup:ag.some(x=>x.rol==='SUPERVISOR'&&(x.nom||'').trim()),mae:ag.some(x=>x.rol==='MAESTRO'&&(x.nom||'').trim())};}
+function eqDia(){const e=CFG().equipo||{};const r={};OBRAS.forEach(o=>{r[o.k]=(e[o.k]||'').trim()||eqDefault();});return r;}
+function vCuadEq(){const e=CFG().equipo||{};app.innerHTML=bar('EQUIPO POR I.E.','Se usa en todos los asientos del cuaderno',true)+'<main><div class="card">'+OBRAS.map(o=>'<label class="l">'+esc(corto(o.k).col)+'</label><input id="eqc_'+o.k+'" class="sel" value="'+esc(e[o.k]||eqDefault())+'">').join('')+'<div id="err"></div><div class="btns" style="margin-top:12px"><button class="btn ok full" onclick="guardarCuadEq()">GUARDAR</button></div></div></main>';}
+function guardarCuadEq(){const c=CFG();c.equipo={};OBRAS.forEach(o=>{c.equipo[o.k]=($('#eqc_'+o.k).value.trim())||eqDefault();});if(guardar()){toast('✔ Equipo guardado');ir('#/cuad',true);}else aviso('No se pudo guardar.');}
 function eqDefault(){return 'Amoladora y rotomartillo, herramientas manuales.';}
 function manoLines(f){const d=manoDia(f),L=[];
   [['op','Operarios'],['of','Oficiales'],['pe','Peones']].forEach(([k,n])=>L.push(n+': '+OBRAS.map(o=>corto(o.k).col+' '+(d[o.k][k]||'–')).join(' | ')));
@@ -583,9 +598,9 @@ function vCuad(){const c=CU();renumCuad(c);
   const sinR=casillasCuad(c).filter(x=>x.ph&&x.autor==='R').map(x=>x.f);if(sinR.length)h+='<div class="aviso">📝 Días laborables sin asiento del residente: '+sinR.map(f=>'<a href="#/as/nuevo/'+f+'/diario" style="font-weight:700;color:#7a4a00">'+fF(f)+'</a>').join(', ')+'</div>';
   if(pend.length)h+='<div class="aviso" style="background:#fce8e6;border-color:#f3a59f;color:#8a1c17">❓ Consultas sin respuesta: '+pend.map(a=>'<a href="#/as/'+a.id+'" style="font-weight:700;color:#8a1c17">N° '+pad(a.n)+'</a>').join(', ')+'</div>';
   h+='<div class="btns"><button class="btn ok" onclick="ir(\'#/as/nuevo/'+(sin.length?sin[sin.length-1]:hoy())+'/diario\')">⚡ Asiento del día</button><button class="btn sec" onclick="ir(\'#/as/nuevo/'+hoy()+'/supervision\')">✍️ Asiento del supervisor</button><button class="btn sec" onclick="ir(\'#/supdias/'+hoy().slice(0,7)+'\')">📅 Días del supervisor</button><button class="btn" onclick="ir(\'#/as/nuevo/'+hoy()+'/consulta\')">＋ Otro asiento</button></div>';
-  h+=L.length?L.map(a=>'<div class="card obra" onclick="ir(\'#/as/'+a.id+'\')"><div class="est"><b>N° '+pad(a.n)+' · '+fF(a.f)+'</b>'+'</div><div class="sub" style="margin:4px 0 0">'+(a.autor==='S'?'Supervisor':'Residente')+' · '+tipoN(a.tipo)+'</div><div class="ds2">'+esc(a.tipo==='diario'?a.act:a.txt)+'</div></div>').join(''):'<div class="vacio">Aún no hay asientos. El primero será el N° '+pad(sigN())+'.</div>';
+  h+=L.length?L.map(a=>'<div class="card obra" onclick="ir(\'#/as/'+a.id+'\')"><div class="est"><b>N° '+pad(a.n)+' · '+fF(a.f)+'</b>'+'</div><div class="sub" style="margin:4px 0 0">'+(a.autor==='S'?'Supervisor':'Residente')+' · '+tipoN(a.tipo)+'</div><div class="ds2">'+esc(a.tipo==='diario'?actProse(a.f):a.txt)+'</div></div>').join(''):'<div class="vacio">Aún no hay asientos. El primero será el N° '+pad(sigN())+'.</div>';
   const primero=c.as.length?asOrden()[0].f:hoy();h+='<div class="card"><div class="l">PDF PARA EL CUADERNO FÍSICO (fecha a fecha)</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input type="date" id="cpD" class="sel" value="'+primero+'"><input type="date" id="cpH" class="sel" value="'+hoy()+'"></div><div class="btns" style="margin:6px 0 0"><button class="btn full" onclick="expCuadPDF()">📄 Exportar PDF</button><button class="btn sec" onclick="expCuadWord()">📝 Exportar Word</button></div></div>';
-  h+='<div class="btns"><button class="btn sec" onclick="exportarExcel()">📊 Exportar a Excel</button><button class="btn sec" onclick="cambiarIniCuad()">N° inicial: '+pad(c.inicio||1)+'</button></div>';
+  h+='<div class="btns"><button class="btn sec" onclick="exportarExcel()">📊 Exportar a Excel</button><button class="btn sec" onclick="ir(\'#/cuadeq\')">🛠 Equipo por I.E.</button><button class="btn sec" onclick="cambiarIniCuad()">N° inicial: '+pad(c.inicio||1)+'</button></div>';
   app.innerHTML=bar('CUADERNO DE OBRA',L.length+' asiento(s) · próximo N° '+pad(sigN()),true)+'<main>'+h+'</main>';}
 function iniCuad(){const v=parseInt(($('#ini').value||'').trim(),10);if(!(v>=1&&v<=9999)){$('#err').innerHTML='<div class="err-msg">Escriba un número de asiento válido.</div>';vibrar();return;}CU().inicio=v;if(guardar())render();}
 function cambiarIniCuad(){const c=CU();const r=prompt('Número de la casilla del primer día del cuaderno (02/11/2026). Los siguientes se numeran automáticamente.',String(c.inicio||1));if(r===null)return;const v=parseInt(r.trim(),10);if(!(v>=1&&v<=9999))return aviso('Escriba un número válido.');c.inicio=v;renumCuad(c);if(guardar())render();}
@@ -617,14 +632,14 @@ function vAsiento(id,f0,t0){renumCuad(CU());const c=CU();let a=c.as.find(x=>x.id
    '<div><label class="l">TIPO</label><select id="aTipo" class="sel" onchange="cambioTipo()">'+op(tipos,a.tipo)+'</select></div></div>'+
    // asiento diario
    '<div id="boxDia" style="display:'+(dia?'block':'none')+'">'+
-    H('1. ACTIVIDADES')+'<textarea id="aAct" class="txa" style="min-height:130px">'+esc(a.actEd!==undefined?a.actEd:actProse(a.f))+'</textarea><div class="btns" style="margin:6px 0 0"><button class="btn sec full" onclick="regenAct()">↻ Volver a generar desde el avance</button></div>'+
-    H('2. PERSONAL GG')+ggForm(a.gg)+
+    H('1. ACTIVIDADES')+'<textarea id="aAct" class="txa" style="min-height:130px" readonly>'+esc(actProse(a.f))+'</textarea><div class="prev" style="text-align:left">Se genera solo desde los metrados del día.</div>'+
+    H('2. PERSONAL GG')+'<div class="prev" style="text-align:left">'+esc(ggTexto(ggDia()))+' <span style="color:#666">(se toma de Agentes)</span></div>'+
     H('3. MANO DE OBRA (desde F15)')+'<div class="prev" style="text-align:left;white-space:pre-line">'+esc(manoLines(a.f).join('\n'))+'</div>'+
     H('4. AVANCE DEL DÍA (desde metrado diario)')+'<div class="prev" style="text-align:left;white-space:pre-line">'+esc(avLines(a.f).join('\n'))+'</div>'+
     H('5. MOVIMIENTO DE ALMACÉN')+almResumenAsiento(a.f)+'<button class="btn sec full mini" onclick="ir(\'#/almacen\')">📦 Registrar en Almacén (ingresos y salidas)</button>'+
      ''+
-    H('6. EQUIPO / HERRAMIENTA')+OBRAS.map(o=>'<label class="l">'+esc(corto(o.k).col)+'</label><input id="eq_'+o.k+'" class="sel" value="'+esc((a.eq||{})[o.k]||eqDefault())+'">').join('')+
-    H('7. OCURRENCIAS')+ocForm(a)+
+    H('6. EQUIPO / HERRAMIENTA')+OBRAS.map(o=>'<label class="l">'+esc(corto(o.k).col)+'</label><input id="eq_'+o.k+'" class="sel" readonly value="'+esc(eqDia()[o.k])+'">').join('')+'<div class="prev" style="text-align:left">Se cambia en 🛠 Equipo por I.E. (cuaderno).</div>'+
+    H('7. OCURRENCIAS')+ocForm(a)+'<label class="l">OBSERVACIÓN DEL DÍA (opcional, se guarda por fecha)</label><textarea id="aObs" class="txa" style="min-height:60px">'+esc(obsTxt(a.f))+'</textarea>'+
    '</div>'+
    // asiento de texto libre
    '<div id="boxLib" style="display:'+(dia?'none':'block')+'">'+
@@ -641,8 +656,8 @@ function numIn(id){const el=$('#'+id);if(!el)return 0;const v=parseInt((el.value
 function leerAlm(id){return [...document.querySelectorAll('#'+id+' .almf')].map(r=>{const m=abrev(r.querySelector('.am').value,true),u=abrev(r.querySelector('.au').value,true).toLowerCase(),q={};
   r.querySelectorAll('.aq').forEach(i=>{const v=parseFloat(String(i.value).trim().replace(',','.'));if(v>0)q[i.dataset.k]=Math.round(v*100)/100;});return{m,u,q};}).filter(x=>x.m&&Object.keys(x.q).length);}
 function leerAs(){const a=Object.assign({},window._as);a.f=$('#aF').value;a.autor=$('#aAut').value;a.tipo=$('#aTipo').value;
-  if(a.tipo==='diario'){const v=$('#aAct').value.trim();if(window._actReset)a.actEd=undefined;else if(v!==(window._actBase||''))a.actEd=v||undefined;a.act=v||actProse(a.f);a.gg={res:!!($('#gg_res')&&$('#gg_res').checked),sup:!!($('#gg_sup')&&$('#gg_sup').checked),mae:!!($('#gg_mae')&&$('#gg_mae').checked)};a.mo={};OBRAS.forEach(o=>{const p={op:numIn('po_'+o.k),of:numIn('pf_'+o.k),pe:numIn('pp_'+o.k)};if(p.op||p.of||p.pe)a.mo[o.k]=p;});
-    a.eq={};OBRAS.forEach(o=>{a.eq[o.k]=($('#eq_'+o.k).value.trim())||eqDefault();});a.oc=$('#ocTxt').value.trim()||OC_DEF;
+  if(a.tipo==='diario'){a.obs=($('#aObs')?$('#aObs').value.trim():'');a.gg=ggDia();a.mo={};OBRAS.forEach(o=>{const p={op:numIn('po_'+o.k),of:numIn('pf_'+o.k),pe:numIn('pp_'+o.k)};if(p.op||p.of||p.pe)a.mo[o.k]=p;});
+    a.eq={};a.oc=$('#ocTxt').value.trim()||OC_DEF;
     a.mo={};a.alm={sal:[],ing:[]};a.obra='AM';a.ref='';a.txt='';a.pers={};a.clima='';}
   else{a.obra=$('#aObra').value;a.ref=a.tipo==='respuesta'?($('#aRef').value||''):'';a.txt=$('#aTxt').value.trim();}
   return a;}
@@ -661,13 +676,14 @@ function guardarAs(){const a=leerAs(),e=$('#err');e.innerHTML='';const er=m=>{e.
   if(!/^\d{4}-\d\d-\d\d$/.test(a.f))return er('Elija la fecha del asiento.');
   if(a.f>hoy())return er('No se puede registrar un asiento con fecha futura.');
   if(a.autor==='S'&&!(CU().supFechas||[]).includes(a.f))return er('El supervisor solo asienta en los días marcados en su calendario. Márquelo en «Días del supervisor».');
-  if(a.tipo==='diario'){if(!a.act)return er('Escriba las actividades del día.');
+  if(a.tipo==='diario'){
     const malas=[...document.querySelectorAll('.almf')].filter(r=>r.querySelector('.am').value.trim()&&![...r.querySelectorAll('.aq')].some(i=>parseFloat(String(i.value).replace(',','.'))>0));
     if(malas.length)return er('Hay insumos de almacén sin cantidad. Escriba la cantidad o quite la fila con ✕.');}
   else{if(!a.txt&&a.tipo!=='supervision')return er('Escriba el texto del asiento.');
     if(/____|__:__/.test(a.txt)&&!window._okBlancos){window._okBlancos=true;e.innerHTML='<div class="err-msg" style="background:#fff4e5;color:#7a4a00">⚠ El texto tiene espacios por completar ( ____ ). Complételos, o toque GUARDAR otra vez para guardarlo así.</div>';return;}}
   window._okBlancos=false;const c=CU();const bk=JSON.stringify(c);
   if(a.tipo==='diario')[...a.alm.sal,...a.alm.ing].forEach(x=>{const i=c.mats.findIndex(y=>y.m.toLowerCase()===x.m.toLowerCase());if(i>=0)c.mats.splice(i,1);c.mats.unshift({m:x.m,u:x.u});});c.mats=c.mats.slice(0,200);
+  if(a.tipo==='diario'){c.ocDia=c.ocDia||{};c.obsDia=c.obsDia||{};const ot=(a.oc||'').trim();if(ot&&ot!==OC_DEF)c.ocDia[a.f]=ot;else delete c.ocDia[a.f];const ob=(a.obs||'').trim();if(ob)c.obsDia[a.f]=ob;else delete c.obsDia[a.f];CAMPOS_TEXTO_DIARIO.forEach(k=>delete a[k]);a.txt='';}
   if(window._asNuevo){a.id=uid();a.t=Date.now();c.as.push(a);}else{const i=c.as.findIndex(x=>x.id===a.id);c.as[i]=a;}
   renumCuad(c);a.n=c.as.find(x=>x.id===a.id).n;
   const ant=c.as.filter(x=>x.n<a.n).sort((x,y)=>y.n-x.n)[0];
